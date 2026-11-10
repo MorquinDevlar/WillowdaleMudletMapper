@@ -794,5 +794,21 @@ raiseEvent("sysMapDownloadEvent"); STUB.runtimers()
 check(STUB.centered == nil and mapper.currentroom == nil, "a map without the room puts the player nowhere, got "
     .. tostring(STUB.centered) .. "/" .. tostring(mapper.currentroom))
 
+print("== an install of the package puts the player back in their room")
+-- An update installs in the middle of a session, on the map already loaded,
+-- half a second after Mudlet reports the install
+buildtown()
+gmcpfor(5)
+mapper.currentroom = nil; STUB.centered = nil
+raiseEvent("sysInstallPackage", "WillowdaleMudletMapper")
+check(STUB.centered == nil, "nothing is centred before the package has settled")
+STUB.runtimers(0.5)
+check(STUB.centered == 5 and mapper.currentroom == 5, "the player is put in room 5, got "
+    .. tostring(STUB.centered) .. "/" .. tostring(mapper.currentroom))
+-- Another package's install is none of the mapper's business
+mapper.currentroom = nil; STUB.centered = nil
+raiseEvent("sysInstallPackage", "some-other-package"); STUB.runtimers(0.5)
+check(STUB.centered == nil and mapper.currentroom == nil, "another package's install centres on nothing")
+
 print(string.format("\n%d passed, %d failed", passes, failures))
 os.exit(failures == 0 and 0 or 1)

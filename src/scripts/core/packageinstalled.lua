@@ -27,15 +27,8 @@ function mapper.onPackageInstalled(_, package)
                 mapper.migratetags()
             end
             -- Restore Mudlet's current room from GMCP data so double-click works
-            if gmcp and gmcp.Room and gmcp.Room.Info and gmcp.Room.Info.Basic then
-                local roomId = mapper.gmcproomid(gmcp.Room.Info.Basic)
-                if roomId and roomExists(roomId) then
-                    centerview(roomId)
-                    mapper.currentroom = roomId
-                    mapper.currentroomname = getRoomName(roomId) or gmcp.Room.Info.Basic.name or "(unknown)"
-                    -- Refresh map widget to ensure it recognizes the current room
-                    updateMap()
-                end
+            if mapper and mapper.centeronplayer then
+                mapper.centeronplayer()
             end
         end)
     end
