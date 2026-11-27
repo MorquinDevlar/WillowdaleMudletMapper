@@ -327,7 +327,7 @@ function getRoomChar(id) return R(id).char end
 function getAllRoomUserData(id) count("getAllRoomUserData") local t = {} for k, v in pairs(R(id).data) do t[k] = v end return t end
 function getRoomUserData(id, k) count("getRoomUserData") return R(id).data[k] or "" end
 function setRoomUserData(id, k, v) count("setRoomUserData") R(id).data[k] = v end
-function clearRoomUserDataItem(id, k) R(id).data[k] = nil end
+function clearRoomUserDataItem(id, k) count("clearRoomUserDataItem") R(id).data[k] = nil end
 function searchRoomUserData(key, value)
     count("searchRoomUserData")
     local out, seen = {}, {}

@@ -15,6 +15,9 @@ is generated, and the next release overwrites it.
 
 ## Unreleased
 
+- Fixed `mapper look` never showing a room as indoors; it does once an upcoming server update starts sending which rooms are indoors
+- Fixed the line over the map showing no zone for a room first mapped from a neighbouring room's exit; the zone is now filled in for every room you visit
+
 ## 1.9.1 - 2026-11-10
 
 - Fixed the map showing you in the wrong room after a map download; the mapper now puts you in the room you are standing in as soon as the downloaded map has loaded

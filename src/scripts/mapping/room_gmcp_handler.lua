@@ -90,7 +90,6 @@ function mapper.mappingnewroom(num)
 								num, mx, my, mz, x, y, z))
 						end
 						setRoomCoordinates(num, x, y, z)
-						mapper.storeroomorigin(num, currentRoomArea, currentRoomZone, roomdata())
 						note(string.format("Repositioned room to %d,%d,%d.", x, y, z), true)
 					end
 				end
@@ -121,7 +120,6 @@ function mapper.mappingnewroom(num)
 				mapper.createroom(num, currentRoomX, currentRoomY, currentRoomZ, areaId, mapper.biomeenv(basic))
 				-- A room made a moment ago carries no data yet
 				data = {}
-				mapper.storeroomorigin(num, currentRoomArea, currentRoomZone, data)
 
 				local made
 				if areaId then
@@ -173,10 +171,19 @@ function mapper.mappingnewroom(num)
 			local areaId = mapper.findOrCreateArea(currentRoomArea)
 			if areaId and getRoomArea(num) ~= areaId then
 				mapper.fileroom(num, areaId)
-				mapper.storeroomorigin(num, currentRoomArea, currentRoomZone, roomdata())
 				note("Moved room into area '" .. currentRoomArea .. "'.", true)
 			end
 		end
+		-- Where the game says the room lives, recorded on every arrival and not
+		-- only when the room is made, moved or refiled: a room mapped ahead of the
+		-- player from a neighbour's exit carries no more than that exit named, and
+		-- its zone is known only once the player stands in it. Only what differs
+		-- is written, so a room that already carries both is not written to. With
+		-- autocreateareas off, a room in the Default Area keeps the area the game
+		-- named here. A copy of a room is made from its template's file, so it
+		-- comes with the template's zone and area, and an arrival in one writes
+		-- nothing new either.
+		mapper.storeroomorigin(num, currentRoomArea, currentRoomZone, roomdata())
 		-- A copy of a room made for one player is mapped as the room it was
 		-- copied from (see mapper.gmcproomid). The game puts its copies on that
 		-- room's cell under ids it hands out per visit, and no two rooms share a
@@ -343,21 +350,24 @@ function mapper.mappingnewroom(num)
 				end
 			end
 		end
-		-- check indoors status: a room is one or the other, so the two flags
-		-- change together
+		-- A room is indoors when it carries indoors = "y" and outdoors when it
+		-- carries no such key, as the game sends "indoors" in the details of an
+		-- indoor room and nothing for an outdoor one.
 		local indoors = basic and basic.details and table.contains(basic.details, "indoors")
 		local flags = roomdata()
 		local changed
 		if indoors then
 			changed = mapper.setroomdata(num, flags, "indoors", "y")
-			changed = mapper.clearroomdata(num, flags, "outdoors") or changed
 		else
 			changed = mapper.clearroomdata(num, flags, "indoors")
-			changed = mapper.setroomdata(num, flags, "outdoors", "y") or changed
 		end
 		if changed then
 			note(indoors and "Updated room to be indoors." or "Updated room to be outdoors.")
 		end
+		-- Earlier versions marked every room the game did not call indoors with
+		-- outdoors = "y", which nothing reads. It goes the first time each room is
+		-- entered, unreported, as the room is no different for it.
+		mapper.clearroomdata(num, flags, "outdoors")
 
 		-- Willowdale can add game area tracking here if needed
 

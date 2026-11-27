@@ -161,7 +161,8 @@ check(roomExists(10), "room 10 created from coordinates")
 check(STUB.map.rooms[10].area == town, "filed under Town")
 check(STUB.map.rooms[10].locked == true, "locked like the rest of its area")
 check(STUB.map.rooms[10].data.Zone == "Town zone" and STUB.map.rooms[10].data.Area == "Town", "origin stored")
-check(STUB.map.rooms[10].data.outdoors == "y", "outdoors flag set")
+check(STUB.map.rooms[10].data.indoors == nil and STUB.map.rooms[10].data.outdoors == nil,
+    "a room the game does not call indoors carries neither flag")
 check(STUB.map.rooms[10].exits.west == 3, "exit linked")
 mapper.lockArea(town, false, true)
 
@@ -487,6 +488,7 @@ mapper.onroom()
 check(roomExists(53) and getRoomArea(53) == -1, "the room is mapped, in the Default Area")
 check(getAreaTable()["Town"] == nil, "no area is made")
 check(roomExists(53) and STUB.map.rooms[53].data.Area == "Town", "the room keeps the area the game named")
+check(roomExists(53) and STUB.map.rooms[53].data.Zone == "Town zone", "and its zone")
 check(said():find("Created room 53 at 0,0,0 in the Default Area, as there is no area 'Town' on the map.", 1, true) ~= nil,
     "it says where the room went")
 STUB.runtimers()
@@ -497,6 +499,80 @@ check(roomExists(54) and getRoomArea(54) == -1 and getAreaTable()["Wilds"] == ni
     "a room in an area the map never had is mapped without making it")
 mapper.settings:setOption("showmappingmessages", "off", true)
 mapper.settings:setOption("autocreateareas", autocreate, true)
+
+print("== a room is indoors by a key it carries, and outdoors by carrying none")
+buildtown()
+raiseEvent("sysMapDownloadEvent"); STUB.runtimers()
+mapper.settings:setOption("showmappingmessages", "on", true)
+-- One plain arrival first, so the room's origin is recorded and the next one
+-- reports only what its flag does
+gmcpfor(5); mapper.onroom(); STUB.runtimers()
+local data5 = STUB.map.rooms[5].data
+check(data5.indoors == nil and data5.outdoors == nil, "a room the game does not call indoors carries neither key")
+STUB.clearout(); STUB.reset_counts()
+gmcpfor(5, { details = { "indoors" } }); mapper.onroom(); STUB.runtimers()
+check(data5.indoors == "y" and data5.outdoors == nil, "a room the game calls indoors is marked indoors, and not outdoors")
+check(said():find("Updated room to be indoors.", 1, true) ~= nil, "the change is reported: " .. said())
+check(STUB.c("raise:mapper updated map") == 0, "and is no change to the map's shape, got " .. STUB.c("raise:mapper updated map"))
+STUB.clearout()
+mapper.roomlook(5)
+check(said():find("indoors", 1, true) ~= nil, "mapper look shows the room as indoors: " .. said())
+STUB.clearout()
+gmcpfor(5); mapper.onroom(); STUB.runtimers()
+check(data5.indoors == nil and data5.outdoors == nil, "a room no longer indoors loses the key and gets no outdoors one")
+check(said():find("Updated room to be outdoors.", 1, true) ~= nil, "that is reported too: " .. said())
+-- A room an earlier version marked indoors, which the game no longer calls so
+setRoomUserData(4, "indoors", "y")
+gmcpfor(4); mapper.onroom(); STUB.runtimers()
+check(STUB.map.rooms[4].data.indoors == nil and STUB.map.rooms[4].data.outdoors == nil, "an indoors key the game does not back goes")
+-- A room of a map made by an earlier version, which marked every room the game
+-- did not call indoors as outdoors
+gmcpfor(6); mapper.onroom(); STUB.runtimers()
+setRoomUserData(6, "outdoors", "y")
+STUB.clearout(); STUB.reset_counts()
+gmcpfor(6); mapper.onroom(); STUB.runtimers()
+check(STUB.map.rooms[6].data.outdoors == nil and STUB.map.rooms[6].data.indoors == nil, "an earlier version's outdoors key goes")
+check(STUB.c("clearRoomUserDataItem") == 1, "in one call, got " .. STUB.c("clearRoomUserDataItem"))
+check(not said():find("Updated room", 1, true), "unreported, as the room is no different: " .. said())
+mapper.settings:setOption("showmappingmessages", "off", true)
+
+print("== a room first mapped from a neighbour's exit gets its zone when entered")
+buildtown()
+raiseEvent("sysMapDownloadEvent"); STUB.runtimers()
+gmcpfor(3); gmcp.Room.Info.Exits.east = { room_id = 12 }
+mapper.onroom(); STUB.runtimers()
+local room12 = STUB.map.rooms[12]
+check(room12 ~= nil and room12.data.Area == "Town" and room12.data.Zone == nil,
+    "room 12 is made from room 3's exit, with an area and no zone")
+gmcpfor(12, { name = "Lane end" }); gmcp.Room.Info.Exits = { west = { room_id = 3 } }
+mapper.onroom(); STUB.runtimers()
+check(room12 ~= nil and room12.data.Zone == "Town zone" and room12.data.Area == "Town",
+    "standing in it records its zone, got " .. tostring(room12 and room12.data.Zone))
+local infoline = STUB.mapinfo and STUB.mapinfo() or ""
+check(infoline:find("Zone: Town zone", 1, true) ~= nil, "the line over the map shows the zone, got '" .. infoline .. "'")
+-- The same room entered again writes nothing to it
+STUB.reset_counts()
+gmcpfor(12, { name = "Lane end" }); gmcp.Room.Info.Exits = { west = { room_id = 3 } }
+mapper.onroom(); STUB.runtimers()
+check(STUB.c("setRoomUserData") == 0 and STUB.c("clearRoomUserDataItem") == 0,
+    "a second arrival writes no room user data, got " .. STUB.c("setRoomUserData") .. "/" .. STUB.c("clearRoomUserDataItem"))
+check(STUB.c("getAllRoomUserData") == 1, "and reads it once, got " .. STUB.c("getAllRoomUserData"))
+-- With autocreateareas off, a room made from an exit stays in the Default Area
+-- and keeps the area the game names for it
+local autocreatezone = mapper.settings.autocreateareas
+mapper.settings:setOption("autocreateareas", false, true)
+STUB.newmap()
+raiseEvent("sysMapDownloadEvent"); STUB.runtimers()
+gmcpfor(80, { name = "Gate", coordinates = "Town zone, 0, 0, 0" })
+gmcp.Room.Info.Exits = { east = { room_id = 81 } }
+mapper.onroom(); STUB.runtimers()
+gmcpfor(81, { name = "Lane", coordinates = "Town zone, 1, 0, 0" })
+gmcp.Room.Info.Exits = { west = { room_id = 80 } }
+mapper.onroom(); STUB.runtimers()
+local room81 = STUB.map.rooms[81]
+check(room81 ~= nil and getRoomArea(81) == -1 and room81.data.Area == "Town" and room81.data.Zone == "Town zone",
+    "a room made from an exit, in the Default Area, keeps its area and gets its zone")
+mapper.settings:setOption("autocreateareas", autocreatezone, true)
 
 print("== a room of an area the mapper knows costs no table of the areas")
 buildtown()
@@ -740,6 +816,11 @@ driftcopy(1000000006); mapper.onroom(); STUB.runtimers()
 check(STUB.c("addRoom") == 0 and STUB.c("deleteRoom") == 0, "no room made or removed, got "
     .. STUB.c("addRoom") .. "/" .. STUB.c("deleteRoom"))
 check(STUB.c("getRoomsByPosition") == 1, "one cell read, got " .. STUB.c("getRoomsByPosition"))
+check(STUB.c("setRoomUserData") == 0 and STUB.c("clearRoomUserDataItem") == 0,
+    "a copy comes with room 2's own zone and area, so nothing is written to it, got "
+    .. STUB.c("setRoomUserData") .. "/" .. STUB.c("clearRoomUserDataItem"))
+check(STUB.map.rooms[2].data.Zone == "The Aetherdrift" and STUB.map.rooms[2].data.Area == "The Aetherdrift",
+    "room 2 keeps the drift's zone and area")
 local cell = getRoomsByPosition1(drift, 0, 0, 0)
 check(#cell == 1 and cell[1] == 2, "room 2 is the only room on its cell")
 check(not roomExists(1000000006) and mapper.currentroom == 2, "the second copy is room 2 as well")
