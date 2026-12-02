@@ -222,12 +222,14 @@ end
 -- Error Handlers
 --------------------------------------------------------------------------------
 
-function mapper.seedownloaderrors(_, filename, errorMessage)
+-- Mudlet raises sysDownloadError with the error message first, then the local
+-- file the download was going to
+function mapper.seedownloaderrors(_, errorMessage, filename)
 	-- Only handle mapper-related downloads, ignore everything else
 	if not filename then return end
 
 	-- Handle releases.json check errors - silent unless verbose
-	if filename == mapper.releasesfile or (filename:find("releases%.json") and mapper.checkingupdates) then
+	if filename == mapper.releasesfile then
 		mapper.checkingupdates = false
 		if mapper.updateCheckVerbose then
 			mapper.echo("Could not check for updates (server unavailable).")
