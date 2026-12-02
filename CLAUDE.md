@@ -38,7 +38,8 @@ whole command tree. Everything else is scripts:
 Commands are `mapper <verb>` only; no other alias is added. Rooms are placed
 and moved from the coordinates the game sends, so there are no manual
 room-editing commands. Updates are checked on connection and by `mapper
-check`; there is no periodic check.
+check`, and install without a prompt unless a release needs the player to act
+(see below); there is no periodic check.
 
 ## Releases and self-update
 
@@ -71,6 +72,26 @@ or a feed pointing at a package that never arrived.
 players read, so the notes in the repo and the notes a player is shown cannot
 drift apart. NEVER hand-edit `releases.json` - it is generated, and it was
 converted from the old hand-maintained feed without losing an entry.
+
+AN UPDATE INSTALLS ON ITS OWN, with no prompt, so a published release is
+running on a player's client a few seconds after their next connect. The
+exception is a release that carries an `action` in the feed: when any release
+between the installed version and the newest has one, the player gets the
+prompt with the notes and that text instead, even when their update skips the
+flagged release. The action comes from a line starting `Action needed:` in the
+release's `CHANGELOG.md` section, above its bullets, followed by what the
+player must do; `tools/changelog_to_releases.lua` emits it as `"action"` after
+`"released"`, only on releases that have the line. Use it rarely: every player
+gets the prompt. A section with an `Action needed:` line and no bullets counts
+as empty to `tools/release.sh`, which prints a NOTICE in its closing summary
+when the release it cut carries an action.
+
+The prompt is also what a player gets with `mconfig autoupdate off`, in a dev
+profile (`Muddler` or `_willowdale_mapper_devmode` set), and when an earlier
+silent install of the same version did not complete: the version attempted is
+recorded in `map downloads/mapper_update_attempt.txt` in the profile folder
+before its download starts. A silently downloaded package that arrives during
+a walk is held until the walk ends.
 
 Only `mfile` carries the version: muddler substitutes `__VERSION__` into
 `mapper.version` at build time, so there is no second constant to keep in step.
@@ -158,6 +179,9 @@ Commit message best practices:
 - Mudlet's `setDoor`, `getDoors` and exit weights key directions as `n`, `ne`,
   `e`, `se`, `s`, `sw`, `w`, `nw`, `up`, `down`, `in`, `out`; `mapper.dirdoor`
   gives that spelling. `getAreaRooms` is 0-indexed; use `getAreaRooms1`.
+- Mudlet raises `sysDownloadError` as (event, error message, local filename,
+  url) and `sysDownloadDone` as (event, local filename, bytes written); `downloadFile` sets
+  no timeout, so a stalled download raises neither.
 - `getNetworkLatency()` returns seconds. `setExitStub` raises on a missing
   room. A map-info callback returning nil for its colour gets Mudlet's own
   adaptive one.
