@@ -85,10 +85,14 @@ fi
 
 [ -f CHANGELOG.md ] || die "CHANGELOG.md is missing"
 grep -q '^## Unreleased[[:space:]]*$' CHANGELOG.md || die "CHANGELOG.md has no '## Unreleased' heading"
+# The notes a player is shown are the section's bullets, the same pattern the
+# feed generator reads them by. An "Action needed:" line, or any other text,
+# with no bullet under it would publish a release whose list of changes is
+# empty, so a section without one counts as empty.
 if ! awk '/^## Unreleased[[:space:]]*$/ { inside = 1; next }
           inside && /^## / { exit }
-          inside' CHANGELOG.md | grep -q '[^[:space:]]'; then
-    die "the '## Unreleased' section is empty; write the release notes under '## Unreleased' first"
+          inside' CHANGELOG.md | grep -Eq '^[[:space:]]*[-*][[:space:]]+[^[:space:]]'; then
+    die "the '## Unreleased' section has no '- ' entries; write the release notes under '## Unreleased' first"
 fi
 
 step "Bumping version to $version"
@@ -133,6 +137,14 @@ lua5.1 tools/changelog_to_releases.lua >"$feed_file" ||
 feed_version=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$feed_file" | head -1)
 [ "$feed_version" = "$version" ] ||
     restore_and_die "the feed leads with $feed_version, not $version"
+# An "Action needed:" line in the section just promoted becomes this release's
+# "action" field, and players are prompted for a release that has one instead
+# of getting it installed on its own. Read back out of the newest entry, which
+# ends at its first closing brace, with the two JSON escapes a changelog line
+# can produce undone for the notice at the end.
+feed_action=$(awk 'NR > 1 && /^    }/ { exit } { print }' "$feed_file" |
+    sed -n 's/^[[:space:]]*"action":[[:space:]]*"\(.*\)",$/\1/p' |
+    sed -e 's/\\"/"/g' -e 's/\\\\/\\/g')
 
 step "Building the package"
 muddle || restore_and_die "muddle build failed"
@@ -175,3 +187,7 @@ printf '  release: %s\n' "$release_url"
 printf '  feed:    https://updates.willowdalemud.com/static/resources/mapper/releases.json\n'
 printf '\nThe game server deploys from the published release above; give its webhook\n'
 printf 'a moment, then confirm the feed leads with %s before announcing it.\n' "$version"
+if [ -n "$feed_action" ]; then
+    printf '\nNOTICE: %s carries an action, so players are prompted to install it instead of\n' "$version"
+    printf 'getting it silently. Action needed: %s\n' "$feed_action"
+fi

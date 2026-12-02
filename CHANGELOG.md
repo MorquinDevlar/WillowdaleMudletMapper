@@ -13,7 +13,19 @@ This file is the SOURCE for the update feed players read:
 `tools/release.sh` uploads as a release asset. Never hand-edit that feed - it
 is generated, and the next release overwrites it.
 
+Updates install on their own. A release that needs players to do something
+before or after installing it - run a command, say - gets a line of its own
+in its section, above the entries, starting `Action needed:` and followed by
+what they must do. That text becomes the release's `action` in the feed, and
+a player who has not got the release yet is prompted instead, and shown the
+text, even when the release is one their update skips on the way to a newer
+one. Use it only when players really have to act: every one of them gets the
+prompt.
+
 ## Unreleased
+
+- Changed updates to install on their own, without asking, a few seconds after you connect or when you type `mapper check`, followed by the line `Updated 1.9.2 -> 1.9.3.`; an update never installs in the middle of a walk, and an update that needs you to do something before or after installing is still shown with its notes and a link, along with what you need to do
+- Added the `autoupdate` setting; with `mconfig autoupdate off`, every update is shown with its notes and a link before it installs, as updates were before
 
 ## 1.9.2 - 2026-12-02
 

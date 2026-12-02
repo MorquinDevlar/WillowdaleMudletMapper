@@ -891,5 +891,251 @@ mapper.currentroom = nil; STUB.centered = nil
 raiseEvent("sysInstallPackage", "some-other-package"); STUB.runtimers(0.5)
 check(STUB.centered == nil and mapper.currentroom == nil, "another package's install centres on nothing")
 
+---------------------------------------------------------------------------
+-- The updater, from version 1.9.2, against feeds the tests write. Nothing is
+-- downloaded or installed: the stand-in records what was asked for, and a test
+-- finishes a download by writing the file, as Mudlet would.
+local FEEDFILE = "/home/map downloads/releases.json"
+local PACKAGEFILE = "/home/map downloads/WillowdaleMudletMapper.mpackage"
+local ATTEMPTFILE = "/home/map downloads/mapper_update_attempt.txt"
+
+-- Nothing downloaded, installed or on record, nothing under way, nothing said
+local function freshupdater()
+    STUB.disk, STUB.downloads, STUB.installed, STUB.uninstalled, STUB.reloaded = {}, {}, {}, {}, {}
+    mapper.version = "1.9.2"
+    mapper.silentupdate, mapper.checkingupdates, mapper.newmapperversion, mapper.isUpdating = nil, nil, nil, nil
+    STUB.clearout()
+end
+
+local function release(version, action)
+    return { version = version, released = "2026-12-02", action = action, changes = { "Changed things in " .. version } }
+end
+
+-- A check whose feed arrives with these releases, newest first
+local function checkwith(releases, verbose)
+    if verbose then
+        mapper.checkupdateverbose()
+    else
+        mapper.updateCheckVerbose = false
+        mapper.checkforupdate()
+    end
+    STUB.finishdownload(FEEDFILE, yajl.to_string(releases))
+end
+
+local function packagedownloads()
+    local n = 0
+    for _, download in ipairs(STUB.downloads) do
+        if download.path == PACKAGEFILE then n = n + 1 end
+    end
+    return n
+end
+
+-- What the mapper said, without the named colours an update notice carries
+local function plain()
+    return (said():gsub("<[%a_]+>", ""))
+end
+
+print("== an update that needs nothing installs on its own, saying nothing")
+freshupdater()
+mapper.checkupdatestart()
+STUB.runtimers(10)
+check(#STUB.downloads == 1 and STUB.downloads[1].path == FEEDFILE, "the login check fetches the feed")
+STUB.finishdownload(FEEDFILE, yajl.to_string({ release("1.9.3"), release("1.9.2") }))
+check(packagedownloads() == 1, "the package is downloaded, got " .. packagedownloads())
+check(STUB.disk[ATTEMPTFILE] == "1.9.3\n", "the attempt is on record, got " .. tostring(STUB.disk[ATTEMPTFILE]))
+check(mapper.newmapperversion == "1.9.3", "mapper update still knows the version")
+STUB.finishdownload(PACKAGEFILE, "package")
+check(STUB.uninstalled[1] == "WillowdaleMudletMapper" and #STUB.uninstalled == 1, "the old package is uninstalled")
+STUB.runtimers(1)
+check(STUB.installed[1] == PACKAGEFILE, "and the new one installed, got " .. tostring(STUB.installed[1]))
+check(mapper.isUpdating == nil, "the uninstall was taken as an update")
+check(not plain():find("%S"), "nothing is said on the way, got: " .. plain())
+
+print("== after an update, one line names the old version and the new")
+STUB.clearout()
+mapper.version = "1.9.2"
+dofile(ROOT .. "core/load_settings.lua")
+check(plain():find("Updated 1.9.2 %-> __VERSION__%.") ~= nil, "the versions are named, got: " .. plain())
+check(select(2, plain():gsub("Updated", "")) == 1 and not plain():find("Script updated"), "once, and only that")
+-- The install handler reloads the settings right after the scripts load
+mapper.reload()
+check(not plain():find("loaded%.") and not plain():find("Settings restored"),
+	"the reload after an update adds no line of its own, got: " .. plain())
+STUB.runtimers(3)
+check(mapper.justupdated == nil, "and a later reload speaks again")
+STUB.clearout()
+mapper.reload()
+check(plain():find("loaded%.") ~= nil, "as this one does, got: " .. plain())
+
+print("== the newest release needs something from the player: asked, nothing downloaded")
+freshupdater()
+checkwith({ release("1.9.3", "Run `mapper regenerate` after updating."), release("1.9.2") })
+check(packagedownloads() == 0, "no package downloaded")
+check(STUB.disk[ATTEMPTFILE] == nil, "no attempt on record")
+check(plain():find("Update available") ~= nil and plain():find("mapper update") ~= nil, "the update is offered: " .. plain())
+check(plain():find("needs something from you") ~= nil, "it says the update needs something")
+check(plain():find("Action needed: Run `mapper regenerate` after updating%.") ~= nil, "and shows what")
+check(STUB.text():find("<orange_red>regenerate") ~= nil, "in its own colour, every word of it")
+-- Asked for, it installs as it always has
+STUB.clearout()
+mapper.commands.update()
+check(packagedownloads() == 1 and plain():find("Downloading mapper update") ~= nil, "mapper update downloads it")
+STUB.finishdownload(PACKAGEFILE, "package")
+check(#STUB.uninstalled == 1, "and installs it when it arrives")
+
+print("== a skipped release in between needs something: asked")
+freshupdater()
+checkwith({ release("1.9.4"), release("1.9.3", "Log out and back in after updating."), release("1.9.2") })
+check(packagedownloads() == 0, "no package downloaded")
+check(plain():find("Action needed: Log out and back in") ~= nil, "the skipped release's action is shown")
+check(plain():find("1%.9%.4") ~= nil and plain():find("1%.9%.3") ~= nil, "under the notes of both releases")
+
+print("== an action on the installed version or older is not asked about again")
+freshupdater()
+checkwith({ release("1.9.3"), release("1.9.2", "Something from long ago."), release("1.9.1", "And older.") })
+check(packagedownloads() == 1 and not plain():find("Update available"), "installed on its own")
+
+print("== autoupdate off: asked")
+freshupdater()
+mapper.settings:setOption("autoupdate", "off", true)
+checkwith({ release("1.9.3"), release("1.9.2") })
+check(packagedownloads() == 0 and plain():find("Update available") ~= nil, "offered, not downloaded")
+check(not plain():find("needs something"), "with no word of an action")
+mapper.settings:setOption("autoupdate", "on", true)
+
+print("== a dev profile: asked")
+freshupdater()
+_willowdale_mapper_devmode = true
+checkwith({ release("1.9.3"), release("1.9.2") })
+check(packagedownloads() == 0 and plain():find("Update available") ~= nil, "devmode: offered, not downloaded")
+_willowdale_mapper_devmode = nil
+freshupdater()
+Muddler = {}
+checkwith({ release("1.9.3"), release("1.9.2") })
+check(packagedownloads() == 0 and plain():find("Update available") ~= nil, "Muddler: offered, not downloaded")
+Muddler = nil
+
+print("== a silent attempt that did not take: asked, not downloaded again")
+freshupdater()
+checkwith({ release("1.9.3"), release("1.9.2") })
+check(packagedownloads() == 1, "the first check downloads")
+STUB.clearout()
+STUB.faildownload(PACKAGEFILE)
+check(not plain():find("%S"), "a failed silent download says nothing, got: " .. plain())
+check(mapper.silentupdate == nil, "and leaves nothing under way")
+checkwith({ release("1.9.3"), release("1.9.2") })
+check(packagedownloads() == 1, "the next check does not download again, got " .. packagedownloads())
+check(plain():find("The automatic update to 1.9.3 did not complete%.") ~= nil, "it says the update did not complete")
+check(plain():find("Update available") ~= nil, "and offers it")
+-- A newer version than the one that failed is tried
+STUB.clearout()
+checkwith({ release("1.9.4"), release("1.9.3"), release("1.9.2") })
+check(packagedownloads() == 2 and STUB.disk[ATTEMPTFILE] == "1.9.4\n", "a newer version is tried silently")
+check(not plain():find("Update available"), "without asking")
+-- A failed download is reported when the player asked for the check
+freshupdater()
+checkwith({ release("1.9.3"), release("1.9.2") }, true)
+STUB.faildownload(PACKAGEFILE, "Connection refused")
+check(plain():find("Failed to download the update: Connection refused") ~= nil, "mapper check reports a failed download")
+
+print("== the package arrives during a walk: held until the walk ends")
+buildtown()
+raiseEvent("sysMapDownloadEvent"); STUB.runtimers()
+gmcpfor(1); mapper.onroom(); STUB.runtimers()
+freshupdater()
+local feed = yajl.to_string({ release("1.9.3"), release("1.9.2") })
+mapper.checkforupdate(); STUB.finishdownload(FEEDFILE, feed)
+mapper.gotoRoom(9); STUB.runtimers()
+check(mapper.autowalking, "the walk is under way")
+STUB.finishdownload(PACKAGEFILE, "package")
+STUB.runtimers()
+check(#STUB.uninstalled == 0, "nothing installed during the walk")
+check(mapper.silentupdate and mapper.silentupdate.held, "the install is held")
+-- Checking again while it waits is not a failed attempt
+STUB.clearout()
+mapper.checkupdateverbose(); STUB.finishdownload(FEEDFILE, feed)
+check(packagedownloads() == 1 and not plain():find("did not complete"), "a check meanwhile downloads nothing more")
+check(plain():find("installs when the walk ends") ~= nil, "and says it is waiting: " .. plain())
+gmcpfor(9); mapper.onroom()
+check(not mapper.autowalking and #STUB.uninstalled == 0, "arrived; the install is not made inside the arrival")
+STUB.runtimers()
+check(#STUB.uninstalled == 1, "but straight after it")
+STUB.runtimers(1)
+check(STUB.installed[1] == PACKAGEFILE, "the new package installed")
+check(mapper.silentupdate == nil, "nothing left waiting")
+-- A walk stopped by hand ends it as well
+freshupdater()
+gmcpfor(1); mapper.onroom(); STUB.runtimers()
+checkwith({ release("1.9.3"), release("1.9.2") })
+mapper.gotoRoom(9); STUB.runtimers()
+STUB.finishdownload(PACKAGEFILE, "package")
+check(#STUB.uninstalled == 0, "held during the second walk")
+mapper.stop(); STUB.runtimers()
+check(#STUB.uninstalled == 1, "installed once the walk is stopped")
+-- An update the player asks for during a walk installs at once
+freshupdater()
+gmcpfor(1); mapper.onroom(); STUB.runtimers()
+checkwith({ release("1.9.3"), release("1.9.2") })
+mapper.gotoRoom(9); STUB.runtimers()
+STUB.finishdownload(PACKAGEFILE, "package")
+mapper.commands.update()
+STUB.finishdownload(PACKAGEFILE, "package")
+check(mapper.autowalking and #STUB.uninstalled == 1, "mapper update installs mid-walk, taking over the held one")
+mapper.stop(); STUB.runtimers()
+check(#STUB.uninstalled == 1, "which does not install a second time when the walk ends")
+
+print("== a feed no newer than the installed version: nothing happens")
+freshupdater()
+checkwith({ release("1.9.2"), release("1.9.1") })
+check(packagedownloads() == 0 and not plain():find("%S"), "nothing downloaded, nothing said: " .. plain())
+check(mapper.newmapperversion == nil, "no version for mapper update")
+checkwith({ release("1.9.1") }, true)
+check(plain():find("You're running the latest version %(1.9.2%)") ~= nil, "mapper check says so")
+
+print("== a feed that cannot be fetched does not block the next check")
+freshupdater()
+mapper.checkforupdate()
+check(mapper.checkingupdates == true, "a check is under way")
+STUB.faildownload(FEEDFILE)
+check(mapper.checkingupdates == false, "the error ends it")
+check(not plain():find("%S"), "silently, from the login check")
+mapper.checkupdateverbose()
+check(#STUB.downloads == 2, "the next check goes out")
+STUB.faildownload(FEEDFILE)
+check(plain():find("Could not check for updates") ~= nil, "mapper check says it failed")
+
+print("== the feed: an Action needed line becomes its release's action, and Unreleased stays out")
+local sample = os.tmpname()
+local samplefile = assert(io.open(sample, "w"))
+samplefile:write(table.concat({
+    "# Changelog", "",
+    "Action needed: a line above every release belongs to none.", "",
+    "## Unreleased", "",
+    "Action needed: Not released yet.", "",
+    "- Changed something not released yet", "",
+    "## 1.2.0 - 2026-01-02", "",
+    "Action needed: Run `mapper regenerate` after updating,",
+    "or old \"areas\" keep their old names.", "",
+    "- Changed how areas are named,",
+    "  over two lines", "",
+    "## 1.1.0 - 2026-01-01", "",
+    "- Fixed a thing", "",
+}, "\n"))
+samplefile:close()
+local generator = io.popen(string.format("%s %q %q", arg[-1] or "lua5.1", HERE .. "/../changelog_to_releases.lua", sample))
+local feedtext = generator:read("*a")
+generator:close()
+os.remove(sample)
+local generated = yajl.to_value(feedtext) or {}
+check(#generated == 2 and generated[1].version == "1.2.0", "two releases, newest first, got " .. #generated)
+check(generated[1] and generated[1].action == 'Run mapper regenerate after updating, or old "areas" keep their old names.',
+    "the wrapped line is the action, got " .. tostring(generated[1] and generated[1].action))
+check(generated[1] and #generated[1].changes == 1 and generated[1].changes[1] == "Changed how areas are named, over two lines",
+    "and is not one of the changes")
+check(generated[2] and generated[2].action == nil, "a release without the line has no action field")
+check(feedtext:find('"released": "2026%-01%-02",\n        "action": ') ~= nil, "the field comes after released")
+check(select(2, feedtext:gsub('"action"', "")) == 1, "only one action in the feed")
+check(not feedtext:find("Not released") and not feedtext:find("belongs to none"), "nothing from Unreleased or the header")
+
 print(string.format("\n%d passed, %d failed", passes, failures))
 os.exit(failures == 0 and 0 or 1)

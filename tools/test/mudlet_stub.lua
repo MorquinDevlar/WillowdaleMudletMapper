@@ -168,6 +168,93 @@ function getMudletHomeDir() return "/home" end
 function createStopWatch() return nil end
 function getNetworkLatency() return 0 end
 function getModulePath() return nil end
+
+-- ---------------------------------------------------------------- files and packages
+-- The profile folder is in memory, as the options file is: a file under
+-- /home/ is a string in STUB.disk, keyed by its path, and a folder an entry in
+-- STUB.folders. Any other path is a real file, which is how the runner reads
+-- the package's own scripts. Downloads and installs are recorded rather than
+-- made; a test finishes a download with STUB.finishdownload, which writes the
+-- file and raises sysDownloadDone as Mudlet does.
+STUB.disk, STUB.folders = {}, {}
+STUB.downloads, STUB.installed, STUB.uninstalled, STUB.reloaded = {}, {}, {}, {}
+local function inhome(path) return type(path) == "string" and path:sub(1, 6) == "/home/" end
+local function foldername(path) return (path:gsub("/+$", "")) end
+local realopen, realclose, realremove = io.open, io.close, os.remove
+function io.open(path, mode)
+    if not inhome(path) then return realopen(path, mode) end
+    mode = mode or "r"
+    if mode:sub(1, 1) == "r" then
+        local content = STUB.disk[path]
+        if content == nil then return nil, path .. ": No such file or directory" end
+        local at = 1
+        local file = {}
+        function file:read(what)
+            if at > #content then return nil end
+            if what == "*l" then
+                local line = content:match("^[^\n]*", at)
+                at = at + #line + 1
+                return line
+            end
+            local rest = content:sub(at)
+            at = #content + 1
+            return rest
+        end
+        function file:close() return true end
+        return file
+    end
+    if mode:sub(1, 1) ~= "a" or STUB.disk[path] == nil then STUB.disk[path] = "" end
+    local file = {}
+    function file:write(...)
+        for i = 1, select("#", ...) do STUB.disk[path] = STUB.disk[path] .. tostring((select(i, ...))) end
+        return self
+    end
+    function file:close() return true end
+    return file
+end
+function io.close(file)
+    if type(file) == "table" then return file:close() end
+    return realclose(file)
+end
+function os.remove(path)
+    if not inhome(path) then return realremove(path) end
+    if STUB.disk[path] == nil then return nil, path .. ": No such file or directory" end
+    STUB.disk[path] = nil
+    return true
+end
+io.exists = function(path) return saved[path] ~= nil or STUB.disk[path] ~= nil end
+lfs = {
+    attributes = function(path)
+        if STUB.folders[foldername(path)] then return { mode = "directory" } end
+        if STUB.disk[path] then return { mode = "file" } end
+        return nil
+    end,
+    mkdir = function(path)
+        if STUB.folders[foldername(path)] then return nil, "File exists" end
+        STUB.folders[foldername(path)] = true
+        return true
+    end,
+}
+function downloadFile(path, url)
+    STUB.downloads[#STUB.downloads + 1] = { path = path, url = url }
+    return true
+end
+function STUB.finishdownload(path, content)
+    STUB.disk[path] = content
+    raiseEvent("sysDownloadDone", path)
+end
+-- Mudlet sends the error message first, then the file
+function STUB.faildownload(path, message)
+    raiseEvent("sysDownloadError", message or "Host not found", path)
+end
+function installPackage(path) STUB.installed[#STUB.installed + 1] = path return true end
+-- Mudlet raises sysUninstallPackage from inside the call
+function uninstallPackage(name)
+    STUB.uninstalled[#STUB.uninstalled + 1] = name
+    raiseEvent("sysUninstallPackage", name)
+    return true
+end
+function reloadModule(name) STUB.reloaded[#STUB.reloaded + 1] = name return true end
 -- The room the map was last centred on, which is also where Mudlet has the player
 function centerview(id) STUB.centered = tonumber(id) end
 function updateMap() end

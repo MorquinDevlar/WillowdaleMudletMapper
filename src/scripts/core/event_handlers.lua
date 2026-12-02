@@ -61,6 +61,13 @@ mapper.events.list = {
 	-- may register here: Mudlet says which entry only by its unique name, so a
 	-- second handler would act on entries that are not its own.
 	["mapper mapmenu"] = { "mapper.onmapmenu" },
+
+	-- A walk has ended, each of the ways mapper.endwalk ends one. An update
+	-- that installs on its own is held back while a walk runs, since the
+	-- reinstall drops the walk, and goes in on the first of these.
+	["mapper arrived"] = { "mapper.installheldupdate" },
+	["mapper stopped"] = { "mapper.installheldupdate" },
+	["mapper failed path"] = { "mapper.installheldupdate" },
 }
 
 -- Register all events from the table.

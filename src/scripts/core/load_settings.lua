@@ -31,8 +31,17 @@ mapper.speedWalkCounter = 0
 mapper.speedWalkPath = mapper.speedWalkPath or {}
 mapper.speedWalkDir = mapper.speedWalkDir or {}
 local newversion = "__VERSION__"
+-- The one line printed for an update, whether it installed on its own or the
+-- player asked for it: the core folder script carries the old version across
+-- the reinstall, so both versions are at hand here.
 if mapper.version and mapper.version ~= newversion then
-	mapper.notify("Script updated - thanks! You don't need to restart.")
+	mapper.notify("Updated " .. tostring(mapper.version) .. " -> " .. newversion .. ".")
+	-- That line is all an update prints. The install handler reloads the
+	-- settings half a second from now, and its "loaded" and "Settings
+	-- restored." lines are left out while this is set. A timer clears it, as a
+	-- module reload raises no install event to clear it from.
+	mapper.justupdated = true
+	tempTimer(3, function() mapper.justupdated = nil end)
 end
 mapper.version = newversion
 
@@ -60,5 +69,7 @@ function mapper.startup()
 
 	raiseEvent("mapper areas changed")
 	mapper.firstRun = false
-	mapper.notify("Willowdale mapper " .. tostring(mapper.version) .. " loaded.")
+	if not mapper.justupdated then
+		mapper.notify("Willowdale mapper " .. tostring(mapper.version) .. " loaded.")
+	end
 end

@@ -188,6 +188,22 @@ mapper.option_definitions = {
         type = "boolean",
         description = "Show messages when mapping (room creation, exits, doors, colors)?",
         onChange = mapper.changeBoolFunc
+    },
+
+    -- Updates
+
+    autoupdate = {
+        default = true,
+        type = "boolean",
+        description = "Install updates on their own, without asking?",
+        onChange = function(name, option)
+            mapper.changeBoolFunc(name, option)
+            if option then
+                mapper.echo("Updates will now install on their own, unless one needs something from you")
+            else
+                mapper.echo("Updates will now show what changed and ask before they install")
+            end
+        end
     }
 }
 
@@ -406,7 +422,7 @@ function mapper.applysettings(restored)
     if not mapper.settings.showspeedwalkpath then
         mapper.clearPathHighlight()
     end
-    if restored then
+    if restored and not mapper.justupdated then
         mapper.notify("Settings restored.")
     end
 end

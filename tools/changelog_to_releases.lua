@@ -1,5 +1,6 @@
 -- Generate releases/releases.json from CHANGELOG.md. Usage, from the repo
--- root: lua5.1 tools/changelog_to_releases.lua > releases/releases.json
+-- root: lua5.1 tools/changelog_to_releases.lua [changelog] > releases/releases.json
+-- The changelog defaults to CHANGELOG.md; the tests hand it a sample instead.
 --
 -- WHY this exists: the game server's deploy webhook copies
 -- releases/releases.json out of this repo and serves it at
@@ -16,6 +17,13 @@
 --
 -- The output shape is the game server's, shared with the mapper package:
 --   [ { "version": "3.0.0", "released": "2026-08-21", "changes": [ "..." ] } ]
+--
+-- A release whose section has a line starting "Action needed:" also gets an
+-- "action" field, after "released", holding the rest of that line. An update
+-- with one anywhere in the versions it skips is not installed on its own: the
+-- player gets the prompt, with that text. A release without the line gets no
+-- field at all, so the releases from before the marker come out exactly as
+-- they did.
 
 local function readAll(path)
   local fh = io.open(path, "r")
@@ -44,17 +52,28 @@ local function jsonString(s)
 end
 
 local releases = {}
-local current, pending = nil, nil
+-- `pending` is the bullet or Action needed line being read, which may wrap
+-- onto the lines below it; `pendingaction` says which of the two it is.
+local current, pending, pendingaction = nil, nil, false
 
 local function flush()
   if current and pending then
     local text = clean(pending)
-    if text ~= "" then current.changes[#current.changes + 1] = text end
+    if text ~= "" then
+      if pendingaction then
+        -- A second Action needed line in one release adds to the first
+        current.action = current.action and (current.action .. " " .. text) or text
+      else
+        current.changes[#current.changes + 1] = text
+      end
+    end
   end
-  pending = nil
+  pending, pendingaction = nil, false
 end
 
-for raw in (readAll("CHANGELOG.md") .. "\n"):gmatch("([^\n]*)\n") do
+local changelog = arg[1] or "CHANGELOG.md"
+
+for raw in (readAll(changelog) .. "\n"):gmatch("([^\n]*)\n") do
   local ln = raw:gsub("\r$", "")
   -- Both spellings of the Keep a Changelog heading exist in the wild
   -- ("## 0.2.0 - date" and "## [0.2.0] - date"); neither can match a word.
@@ -70,9 +89,13 @@ for raw in (readAll("CHANGELOG.md") .. "\n"):gmatch("([^\n]*)\n") do
     current = nil
   elseif current then
     local bullet = ln:match("^%s*[%-%*]%s+(.+)$")
+    local action = ln:match("^Action needed:(.*)$")
     if bullet then
       flush()
       pending = bullet
+    elseif action then
+      flush()
+      pending, pendingaction = action, true
     elseif ln:match("^###%s") then
       -- "### Added" is structure the feed has no room for: the bullets under
       -- it carry their own verbs, the way the mapper's feed lines do.
@@ -93,6 +116,9 @@ for _, release in ipairs(releases) do
     '        "version": ' .. jsonString(release.version) .. ",",
     '        "released": ' .. jsonString(release.released or "") .. ",",
   }
+  if release.action then
+    lines[#lines + 1] = '        "action": ' .. jsonString(release.action) .. ","
+  end
   if #release.changes == 0 then
     lines[#lines + 1] = '        "changes": []'
   else
@@ -108,7 +134,7 @@ for _, release in ipairs(releases) do
 end
 
 if #blocks == 0 then
-  io.stderr:write("changelog_to_releases: CHANGELOG.md has no released versions\n")
+  io.stderr:write("changelog_to_releases: " .. changelog .. " has no released versions\n")
   os.exit(1)
 end
 
