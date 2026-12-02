@@ -24,6 +24,8 @@ prompt.
 
 ## Unreleased
 
+## 1.10.0 - 2026-12-02
+
 - Changed updates to install on their own, without asking, a few seconds after you connect or when you type `mapper check`, followed by the line `Updated 1.9.2 -> 1.9.3.`; an update never installs in the middle of a walk, and an update that needs you to do something before or after installing is still shown with its notes and a link, along with what you need to do
 - Added the `autoupdate` setting; with `mconfig autoupdate off`, every update is shown with its notes and a link before it installs, as updates were before
 
