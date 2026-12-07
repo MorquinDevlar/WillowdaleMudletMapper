@@ -973,6 +973,8 @@ checkwith({ release("1.9.3", "Run `mapper regenerate` after updating."), release
 check(packagedownloads() == 0, "no package downloaded")
 check(STUB.disk[ATTEMPTFILE] == nil, "no attempt on record")
 check(plain():find("Update available") ~= nil and plain():find("mapper update") ~= nil, "the update is offered: " .. plain())
+check(STUB.text():find("<ForestGreen><u>Click here to install the update</u><reset><reset>  or type <yellow>mapper update", 1, true) ~= nil,
+    "the link and typed command match the Willowdale UI's offer: green underlined words, yellow command")
 check(plain():find("needs something from you") ~= nil, "it says the update needs something")
 check(plain():find("Action needed: Run `mapper regenerate` after updating%.") ~= nil, "and shows what")
 check(STUB.text():find("<orange_red>regenerate") ~= nil, "in its own colour, every word of it")

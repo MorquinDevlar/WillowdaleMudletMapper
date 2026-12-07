@@ -268,16 +268,19 @@ local function offerupdate(latest, missing, needsaction, failed)
 	block[#block + 1] = ""
 	mapper.notify(block)
 
+	-- The same link and typed command as the Willowdale UI's update offer:
+	-- green underlined words, then the command in yellow on the same line, so
+	-- a player who has seen one offer knows the other. The underline is
+	-- permanent, not on hover: Mudlet styles hover only on OSC 8 links from the
+	-- game, and a click on one of those can only send text to the server.
 	mapper.notifyIndent()
 	cechoLink(
-		"<ForestGreen>[Click here to install update]<reset>",
+		"<ForestGreen><u>Click here to install the update</u><reset>",
 		"mapper.downloadmapperscript()",
 		"Download and install version " .. latest.version,
 		true
 	)
-	echo(" or type ")
-	cecho("<yellow>mapper update<reset>")
-	echo("\n")
+	cecho("<reset>  or type <yellow>mapper update<reset>\n")
 end
 
 -- The feed has arrived: install the update, offer it, or say there is none.
