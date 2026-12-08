@@ -24,6 +24,8 @@ prompt.
 
 ## Unreleased
 
+## 1.10.1 - 2026-12-08
+
 - Fixed the Willowdale UI still showing the mapper's version after the mapper was uninstalled; the mapper now clears its version when it is removed, and keeps it through an update
 
 ## 1.10.0 - 2026-12-02
