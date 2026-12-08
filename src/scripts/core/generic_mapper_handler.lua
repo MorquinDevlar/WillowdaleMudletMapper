@@ -34,6 +34,15 @@ function mapper.handleUninstall(_, packageName)
 		mapper.removemapmenu()
 	end
 
+	-- The mapper table stays in memory after the package is gone, and other
+	-- packages show mapper.version. Left set, they would go on showing the
+	-- version of a mapper that is no longer installed. An update keeps it for
+	-- the "Updated X -> Y." line. This comes before the development profile
+	-- check below, so a profile with Muddler installed clears it too.
+	if not mapper.isUpdating then
+		mapper.version = nil
+	end
+
 	-- Skip restoring generic_mapper in a development profile. A local muddler
 	-- build uninstalls and reinstalls this package on every rebuild, so the
 	-- restore would download generic_mapper and race the reinstall each time.

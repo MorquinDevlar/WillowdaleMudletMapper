@@ -1139,5 +1139,30 @@ check(feedtext:find('"released": "2026%-01%-02",\n        "action": ') ~= nil, "
 check(select(2, feedtext:gsub('"action"', "")) == 1, "only one action in the feed")
 check(not feedtext:find("Not released") and not feedtext:find("belongs to none"), "nothing from Unreleased or the header")
 
+print("== an uninstall clears the version, an update keeps it")
+do
+    local version = mapper.version
+    mapper.isUpdating = true
+    raiseEvent("sysUninstallPackage", "WillowdaleMudletMapper")
+    check(mapper.version == version, "an update keeps the version for its Updated line")
+    mapper.isUpdating = nil
+    raiseEvent("sysUninstallPackage", "WillowdaleMudletMapper")
+    check(mapper.version == nil, "a real uninstall clears the version other packages show, got " .. tostring(mapper.version))
+    mapper.version = version
+
+    -- A profile with Muddler installed skips the generic_mapper restore, and
+    -- still has to clear the version.
+    local muddler = Muddler
+    Muddler = {}
+    raiseEvent("sysUninstallPackage", "WillowdaleMudletMapper")
+    check(mapper.version == nil, "a development profile clears the version too, got " .. tostring(mapper.version))
+    mapper.version = version
+    mapper.isUpdating = true
+    raiseEvent("sysUninstallPackage", "WillowdaleMudletMapper")
+    check(mapper.version == version, "an update in a development profile keeps the version")
+    mapper.isUpdating = nil
+    Muddler = muddler
+end
+
 print(string.format("\n%d passed, %d failed", passes, failures))
 os.exit(failures == 0 and 0 or 1)
